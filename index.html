@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calendar Analyzer - 業務分析ツール</title>
+    <title>WorkStyle Analyzer - 働き方タイプ診断</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -213,10 +213,159 @@
             font-weight: 500;
         }
 
+        /* 働き方タイプ診断 */
+        .type-diagnosis {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            border-radius: 20px;
+            padding: 40px;
+            color: white;
+            margin-bottom: 30px;
+        }
+        .type-diagnosis h2 { border-bottom-color: rgba(255,255,255,0.3); color: white; }
+        .type-result {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            margin-top: 20px;
+        }
+        .type-icon { font-size: 5rem; }
+        .type-info h3 { font-size: 2rem; margin-bottom: 10px; }
+        .type-info p { font-size: 1.1rem; opacity: 0.95; line-height: 1.8; }
+        .type-traits {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .trait {
+            background: rgba(255,255,255,0.2);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+
+        /* ワークスタイル指標 */
+        .style-metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 25px;
+            margin-top: 25px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 25px;
+        }
+        .metric-card h4 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        .metric-card .icon { font-size: 1.5rem; }
+        .meter {
+            height: 12px;
+            background: #e0e0e0;
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .meter-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.8s ease;
+        }
+        .meter-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #888;
+        }
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #667eea;
+            margin: 10px 0;
+        }
+        .metric-desc { color: #666; font-size: 0.9rem; }
+
+        /* 会社フィット診断 */
+        .company-fit {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            border-radius: 20px;
+            padding: 40px;
+            color: white;
+        }
+        .company-fit h2 { border-bottom-color: rgba(255,255,255,0.3); color: white; }
+        .fit-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 25px;
+        }
+        .fit-card {
+            background: rgba(255,255,255,0.15);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+        }
+        .fit-card h4 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+        }
+        .fit-card p { opacity: 0.95; line-height: 1.7; }
+        .fit-score {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.2);
+        }
+        .fit-score .score {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        .stars { font-size: 1.2rem; }
+
+        /* アドバイス */
+        .advice-section {
+            background: #fff3cd;
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        .advice-section h3 {
+            color: #856404;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .advice-list {
+            list-style: none;
+        }
+        .advice-list li {
+            padding: 10px 0;
+            padding-left: 25px;
+            position: relative;
+            color: #856404;
+        }
+        .advice-list li::before {
+            content: "💡";
+            position: absolute;
+            left: 0;
+        }
+
         footer { text-align: center; padding: 30px; color: rgba(255,255,255,0.7); font-size: 0.9rem; }
 
         @media (max-width: 768px) {
             .chart-container { grid-template-columns: 1fr; }
+            .type-result { flex-direction: column; text-align: center; }
         }
         @media (max-width: 600px) {
             .upload-section, .report-section { padding: 25px 20px; }
@@ -229,22 +378,22 @@
 <body>
     <div class="container">
         <header>
-            <h1>📅 Calendar Analyzer</h1>
-            <p class="subtitle">カレンダーから業務内容を分析（サーバー不要！）</p>
+            <h1>WorkStyle Analyzer</h1>
+            <p class="subtitle">カレンダーから働き方タイプを診断</p>
         </header>
 
         <main>
             <section id="upload-section" class="upload-section">
                 <div class="features">
                     <div class="feature">
-                        <span class="icon">📊</span>
-                        <h3>業務カテゴリ分析</h3>
-                        <p>ミーティング、開発、レビューなど自動分類</p>
+                        <span class="icon">🎯</span>
+                        <h3>働き方タイプ診断</h3>
+                        <p>あなたの仕事スタイルを分析して診断</p>
                     </div>
                     <div class="feature">
-                        <span class="icon">⏱️</span>
-                        <h3>時間配分の可視化</h3>
-                        <p>何にどれだけ時間を使っているか一目でわかる</p>
+                        <span class="icon">🏢</span>
+                        <h3>フィットする会社</h3>
+                        <p>あなたに合う企業文化・環境を提案</p>
                     </div>
                     <div class="feature">
                         <span class="icon">🔒</span>
@@ -279,7 +428,7 @@
                 </div>
 
                 <div class="how-to-export">
-                    <h3>📥 ICSファイルの取得方法</h3>
+                    <h3>ICSファイルの取得方法</h3>
                     <div class="export-steps">
                         <div class="step">
                             <span class="step-num">1</span>
@@ -299,7 +448,7 @@
 
             <div id="loading" class="loading" style="display: none;">
                 <div class="spinner"></div>
-                <p>カレンダーを分析中...</p>
+                <p>あなたの働き方を分析中...</p>
             </div>
 
             <div id="error" class="error-message" style="display: none;">
@@ -309,25 +458,65 @@
 
             <section id="report-section" class="report-section" style="display: none;">
                 <div class="report-header">
-                    <h2>📊 分析レポート</h2>
+                    <h2>診断結果</h2>
                     <button class="btn btn-secondary" onclick="resetUpload()">別のファイルを分析</button>
                 </div>
 
-                <div class="summary-cards">
-                    <div class="card">
-                        <h3>分析期間</h3>
-                        <p class="big-number"><span id="analyzed-days">-</span> 日間</p>
-                    </div>
-                    <div class="card">
-                        <h3>総予定数</h3>
-                        <p class="big-number" id="total-events">-</p>
-                    </div>
-                    <div class="card">
-                        <h3>総稼働時間</h3>
-                        <p class="big-number"><span id="total-hours">-</span> 時間</p>
+                <!-- 働き方タイプ診断 -->
+                <div class="type-diagnosis section">
+                    <h2>🎯 あなたの働き方タイプ</h2>
+                    <div class="type-result">
+                        <span class="type-icon" id="type-icon">🚀</span>
+                        <div class="type-info">
+                            <h3 id="type-name">-</h3>
+                            <p id="type-description">-</p>
+                            <div class="type-traits" id="type-traits"></div>
+                        </div>
                     </div>
                 </div>
 
+                <!-- ワークスタイル指標 -->
+                <div class="section">
+                    <h2>📊 ワークスタイル指標</h2>
+                    <div class="style-metrics" id="style-metrics"></div>
+                </div>
+
+                <!-- フィットする会社 -->
+                <div class="company-fit section">
+                    <h2>🏢 フィットする環境・会社タイプ</h2>
+                    <div class="fit-cards" id="fit-cards"></div>
+                </div>
+
+                <!-- 改善アドバイス -->
+                <div class="advice-section" id="advice-section">
+                    <h3>💡 キャリアアドバイス</h3>
+                    <ul class="advice-list" id="advice-list"></ul>
+                </div>
+
+                <!-- サマリー -->
+                <div class="section" style="margin-top: 40px;">
+                    <h2>📈 基本データ</h2>
+                    <div class="summary-cards">
+                        <div class="card">
+                            <h3>分析期間</h3>
+                            <p class="big-number"><span id="analyzed-days">-</span> 日間</p>
+                        </div>
+                        <div class="card">
+                            <h3>総予定数</h3>
+                            <p class="big-number" id="total-events">-</p>
+                        </div>
+                        <div class="card">
+                            <h3>総稼働時間</h3>
+                            <p class="big-number"><span id="total-hours">-</span> h</p>
+                        </div>
+                        <div class="card">
+                            <h3>1日平均</h3>
+                            <p class="big-number"><span id="avg-hours">-</span> h</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- カテゴリ分析 -->
                 <div class="section">
                     <h2>📊 業務カテゴリ別 時間配分</h2>
                     <div class="chart-container">
@@ -345,6 +534,7 @@
                     </div>
                 </div>
 
+                <!-- 曜日別 -->
                 <div class="section">
                     <h2>📆 曜日別 稼働時間</h2>
                     <div class="chart-wrapper-full">
@@ -352,6 +542,7 @@
                     </div>
                 </div>
 
+                <!-- 時間帯別 -->
                 <div class="section">
                     <h2>🕐 時間帯別 予定分布</h2>
                     <div class="chart-wrapper-full">
@@ -359,6 +550,7 @@
                     </div>
                 </div>
 
+                <!-- Top予定 -->
                 <div class="section">
                     <h2>🔄 よく出る予定 Top 10</h2>
                     <table id="topEventsTable">
@@ -372,26 +564,68 @@
         </main>
 
         <footer>
-            <p>Calendar Analyzer - 全てブラウザ内で処理、データは外部に送信されません</p>
+            <p>WorkStyle Analyzer - 全てブラウザ内で処理、データは外部に送信されません</p>
         </footer>
     </div>
 
     <script>
         // 業務カテゴリ定義
         const CATEGORIES = {
-            'ミーティング': ['meeting', 'mtg', 'ミーティング', '会議', '打ち合わせ', '打合せ', '定例', 'sync', 'standup', '朝会', '1on1', '1:1', 'weekly', 'daily'],
-            '開発・実装': ['開発', '実装', 'コーディング', 'coding', 'development', 'dev', 'プログラミング', 'バグ修正', 'bug fix', 'feature', 'sprint'],
-            'レビュー': ['レビュー', 'review', 'PR', 'pull request', 'コードレビュー', 'code review'],
-            '設計・企画': ['設計', 'design', '企画', 'planning', 'アーキテクチャ', 'architecture', '要件定義', 'spec', '仕様'],
-            '調査・学習': ['調査', 'research', '学習', 'learning', '勉強', 'study', '検証', 'PoC', 'spike'],
-            'ドキュメント': ['ドキュメント', 'document', 'documentation', '文書', '資料作成', 'wiki'],
-            'サポート・対応': ['サポート', 'support', '問い合わせ', 'inquiry', '対応', '障害対応', 'incident'],
-            '面接・採用': ['面接', 'interview', '採用', 'recruiting', 'hiring', 'カジュアル面談'],
-            '社内イベント': ['全社', 'all hands', '懇親会', '歓迎会', '送別会', 'オフサイト', 'offsite', 'ランチ', 'lunch'],
-            '休暇・プライベート': ['休暇', '休み', '有給', 'PTO', 'vacation', 'holiday', '休憩', 'block', 'ブロック', 'focus time'],
+            'ミーティング': ['meeting', 'mtg', 'ミーティング', '会議', '打ち合わせ', '打合せ', '定例', 'sync', 'standup', '朝会', '1on1', '1:1', 'weekly', 'daily', 'all hands', '全体会'],
+            '開発・実装': ['開発', '実装', 'コーディング', 'coding', 'development', 'dev', 'プログラミング', 'バグ修正', 'bug fix', 'feature', 'sprint', '作業', 'task'],
+            'レビュー': ['レビュー', 'review', 'PR', 'pull request', 'コードレビュー', 'code review', 'フィードバック'],
+            '設計・企画': ['設計', 'design', '企画', 'planning', 'アーキテクチャ', 'architecture', '要件定義', 'spec', '仕様', '戦略', 'strategy'],
+            '調査・学習': ['調査', 'research', '学習', 'learning', '勉強', 'study', '検証', 'PoC', 'spike', '技術調査'],
+            'ドキュメント': ['ドキュメント', 'document', 'documentation', '文書', '資料作成', 'wiki', '報告書'],
+            'サポート・対応': ['サポート', 'support', '問い合わせ', 'inquiry', '対応', '障害対応', 'incident', 'トラブル'],
+            '面接・採用': ['面接', 'interview', '採用', 'recruiting', 'hiring', 'カジュアル面談', '人事'],
+            '社内イベント': ['全社', 'all hands', '懇親会', '歓迎会', '送別会', 'オフサイト', 'offsite', 'ランチ', 'lunch', '忘年会', '新年会', 'チームビルディング'],
+            '休暇・集中時間': ['休暇', '休み', '有給', 'PTO', 'vacation', 'holiday', '休憩', 'block', 'ブロック', 'focus time', '集中', 'deep work'],
+            '1on1・メンタリング': ['1on1', '1:1', 'メンタリング', 'mentoring', 'coaching', '相談'],
+            'プレゼン・発表': ['プレゼン', 'presentation', '発表', 'demo', 'デモ', 'LT', 'lightning talk'],
         };
 
-        const COLORS = ['#4CAF50', '#2196F3', '#FF9800', '#E91E63', '#9C27B0', '#00BCD4', '#FFEB3B', '#795548', '#607D8B', '#F44336', '#3F51B5'];
+        // 働き方タイプ定義
+        const WORK_TYPES = {
+            'collaborator': {
+                name: 'コラボレーター型',
+                icon: '🤝',
+                description: 'チームとの協働を重視し、コミュニケーションを通じて価値を生み出すタイプ。ミーティングや議論を通じてアイデアを形にしていく力があります。',
+                traits: ['チームワーク重視', 'コミュニケーション力', '調整力', '共感力'],
+            },
+            'deep_worker': {
+                name: 'ディープワーカー型',
+                icon: '🎯',
+                description: '集中して深い思考や作業に取り組むタイプ。一人で黙々と作業することで最高のパフォーマンスを発揮します。',
+                traits: ['集中力', '専門性', '自律性', '品質重視'],
+            },
+            'manager': {
+                name: 'マネージャー型',
+                icon: '👔',
+                description: '1on1やミーティングを通じてチームを導くタイプ。人の成長を支援し、組織の方向性を示すリーダーシップがあります。',
+                traits: ['リーダーシップ', '育成力', '意思決定力', '俯瞰力'],
+            },
+            'explorer': {
+                name: 'エクスプローラー型',
+                icon: '🔬',
+                description: '新しい技術やアイデアの探索を好むタイプ。調査・学習に時間を投資し、イノベーションの種を見つけ出します。',
+                traits: ['好奇心', '学習意欲', '先見性', '柔軟性'],
+            },
+            'executor': {
+                name: 'エグゼキューター型',
+                icon: '⚡',
+                description: '実行力に優れ、タスクを着実にこなしていくタイプ。計画を立て、効率的に業務を遂行する能力が高いです。',
+                traits: ['実行力', '効率性', '計画性', '信頼性'],
+            },
+            'versatile': {
+                name: 'バーサタイル型',
+                icon: '🌈',
+                description: 'さまざまな業務をバランスよくこなすオールラウンダー。状況に応じて柔軟に役割を変えられる適応力があります。',
+                traits: ['適応力', 'マルチタスク', '幅広いスキル', '柔軟性'],
+            },
+        };
+
+        const COLORS = ['#4CAF50', '#2196F3', '#FF9800', '#E91E63', '#9C27B0', '#00BCD4', '#FFEB3B', '#795548', '#607D8B', '#F44336', '#3F51B5', '#009688'];
         let categoryChart, weekdayChart, hourlyChart;
 
         // ドラッグ&ドロップ
@@ -432,8 +666,15 @@
                 const text = await file.text();
                 const days = parseInt(document.getElementById('days').value);
                 const events = parseICS(text, days);
+
+                if (events.length === 0) {
+                    showError('指定期間内に予定が見つかりませんでした。期間を変更して再度お試しください。');
+                    return;
+                }
+
                 const report = generateReport(events, days);
-                renderReport(report);
+                const workStyle = analyzeWorkStyle(events, report);
+                renderReport(report, workStyle);
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('report-section').style.display = 'block';
             } catch (err) {
@@ -460,6 +701,7 @@
                                 title: event.summary || '（タイトルなし）',
                                 description: event.description || '',
                                 start: event.start,
+                                end: event.end,
                                 duration: duration
                             });
                         }
@@ -486,9 +728,7 @@
 
         function parseICSDate(str) {
             if (!str || str.length < 8) return null;
-            // 終日イベント (YYYYMMDD)
-            if (str.length === 8) return null;
-            // 日時 (YYYYMMDDTHHmmss or YYYYMMDDTHHmmssZ)
+            if (str.length === 8) return null; // 終日イベントはスキップ
             const year = parseInt(str.substr(0, 4));
             const month = parseInt(str.substr(4, 2)) - 1;
             const day = parseInt(str.substr(6, 2));
@@ -546,6 +786,7 @@
             const weekdayNames = ['日', '月', '火', '水', '木', '金', '土'];
             const weekdaySummary = [1, 2, 3, 4, 5, 6, 0].map(d => ({
                 weekday: weekdayNames[d],
+                weekdayIndex: d,
                 hours: Math.round(weekdayMap[d] * 10) / 10
             }));
 
@@ -568,23 +809,326 @@
                 days,
                 total_events: events.length,
                 total_hours: Math.round(totalHours * 10) / 10,
+                avg_hours: Math.round(totalHours / days * 10) / 10,
                 category_summary: categorySummary,
                 weekday_summary: weekdaySummary,
                 hourly_distribution: hourlyDist,
-                top_events: topEvents
+                top_events: topEvents,
+                categoryMap,
+                weekdayMap,
+                hourlyMap
             };
         }
 
-        function renderReport(data) {
+        function analyzeWorkStyle(events, report) {
+            const totalHours = report.total_hours;
+            const catMap = report.categoryMap;
+            const hourlyMap = report.hourlyMap;
+            const weekdayMap = report.weekdayMap;
+
+            // 各指標を計算
+            const meetingHours = (catMap['ミーティング']?.hours || 0) + (catMap['1on1・メンタリング']?.hours || 0);
+            const meetingRatio = totalHours > 0 ? meetingHours / totalHours : 0;
+
+            const focusHours = (catMap['開発・実装']?.hours || 0) + (catMap['調査・学習']?.hours || 0) + (catMap['休暇・集中時間']?.hours || 0);
+            const focusRatio = totalHours > 0 ? focusHours / totalHours : 0;
+
+            const oneOnOneHours = catMap['1on1・メンタリング']?.hours || 0;
+            const managementRatio = totalHours > 0 ? oneOnOneHours / totalHours : 0;
+
+            const researchHours = catMap['調査・学習']?.hours || 0;
+            const researchRatio = totalHours > 0 ? researchHours / totalHours : 0;
+
+            // 朝型/夜型判定
+            let morningCount = 0, eveningCount = 0;
+            for (let h = 6; h <= 11; h++) morningCount += hourlyMap[h] || 0;
+            for (let h = 18; h <= 23; h++) eveningCount += hourlyMap[h] || 0;
+            const totalTimeCount = Object.values(hourlyMap).reduce((a, b) => a + b, 0);
+            const morningRatio = totalTimeCount > 0 ? morningCount / totalTimeCount : 0.5;
+
+            // 週末稼働
+            const weekendHours = (weekdayMap[0] || 0) + (weekdayMap[6] || 0);
+            const weekdayHours = totalHours - weekendHours;
+            const weekendRatio = totalHours > 0 ? weekendHours / totalHours : 0;
+
+            // 平均ミーティング時間
+            const meetingEvents = events.filter(e => {
+                const cat = categorize(e.title, e.description);
+                return cat === 'ミーティング' || cat === '1on1・メンタリング';
+            });
+            const avgMeetingDuration = meetingEvents.length > 0
+                ? meetingEvents.reduce((sum, e) => sum + e.duration, 0) / meetingEvents.length
+                : 0;
+
+            // 予定の多様性（カテゴリ数）
+            const activeCategories = Object.keys(catMap).length;
+
+            // 働き方タイプを判定
+            let workType = 'versatile';
+            if (meetingRatio > 0.5) {
+                workType = managementRatio > 0.1 ? 'manager' : 'collaborator';
+            } else if (focusRatio > 0.5) {
+                workType = 'deep_worker';
+            } else if (researchRatio > 0.2) {
+                workType = 'explorer';
+            } else if (report.total_events / report.days > 5) {
+                workType = 'executor';
+            }
+
+            // 会社フィット度
+            const companyFits = calculateCompanyFit({
+                meetingRatio,
+                focusRatio,
+                managementRatio,
+                researchRatio,
+                morningRatio,
+                weekendRatio,
+                activeCategories,
+                avgMeetingDuration,
+                eventsPerDay: report.total_events / report.days
+            });
+
+            // アドバイス生成
+            const advice = generateAdvice({
+                workType,
+                meetingRatio,
+                focusRatio,
+                morningRatio,
+                weekendRatio,
+                avgMeetingDuration,
+                researchRatio
+            });
+
+            return {
+                workType,
+                metrics: {
+                    meetingRatio: Math.round(meetingRatio * 100),
+                    focusRatio: Math.round(focusRatio * 100),
+                    morningRatio: Math.round(morningRatio * 100),
+                    weekendRatio: Math.round(weekendRatio * 100),
+                    managementRatio: Math.round(managementRatio * 100),
+                    researchRatio: Math.round(researchRatio * 100),
+                    activeCategories,
+                    avgMeetingDuration: Math.round(avgMeetingDuration * 60),
+                    eventsPerDay: Math.round(report.total_events / report.days * 10) / 10
+                },
+                companyFits,
+                advice
+            };
+        }
+
+        function calculateCompanyFit(metrics) {
+            const fits = [];
+
+            // スタートアップ適性
+            const startupScore = Math.min(100,
+                (metrics.activeCategories / 10 * 30) +
+                (metrics.eventsPerDay > 3 ? 20 : 10) +
+                ((1 - metrics.meetingRatio) * 30) +
+                (metrics.weekendRatio * 20)
+            );
+            fits.push({
+                type: 'スタートアップ',
+                icon: '🚀',
+                score: Math.round(startupScore),
+                description: 'スピード重視、少人数で多くの役割をこなす環境。変化を楽しめる柔軟性が求められます。',
+                match: startupScore > 60
+            });
+
+            // 大企業適性
+            const enterpriseScore = Math.min(100,
+                (metrics.meetingRatio * 40) +
+                (metrics.avgMeetingDuration > 45 ? 20 : 10) +
+                ((1 - metrics.weekendRatio) * 30) +
+                (metrics.morningRatio * 10)
+            );
+            fits.push({
+                type: '大企業・メガベンチャー',
+                icon: '🏢',
+                score: Math.round(enterpriseScore),
+                description: '組織的な動き、プロセス重視の環境。調整力とコミュニケーション力が活かせます。',
+                match: enterpriseScore > 60
+            });
+
+            // リモートワーク適性
+            const remoteScore = Math.min(100,
+                (metrics.focusRatio * 40) +
+                ((1 - metrics.meetingRatio) * 30) +
+                (metrics.morningRatio < 0.3 || metrics.morningRatio > 0.7 ? 20 : 10) +
+                (metrics.eventsPerDay < 5 ? 10 : 0)
+            );
+            fits.push({
+                type: 'フルリモート環境',
+                icon: '🏠',
+                score: Math.round(remoteScore),
+                description: '自己管理能力が高く、集中時間を確保できる人に向いています。非同期コミュニケーションがメイン。',
+                match: remoteScore > 60
+            });
+
+            // マネジメント職適性
+            const managementScore = Math.min(100,
+                (metrics.managementRatio * 100) +
+                (metrics.meetingRatio * 50) +
+                (metrics.activeCategories > 5 ? 20 : 10)
+            );
+            fits.push({
+                type: 'マネジメント職',
+                icon: '👥',
+                score: Math.round(Math.min(managementScore, 100)),
+                description: 'チームの成長を支援し、組織を導く役割。1on1やミーティングを通じた育成に強みがあります。',
+                match: managementScore > 50
+            });
+
+            // 研究・R&D適性
+            const rdScore = Math.min(100,
+                (metrics.researchRatio * 80) +
+                (metrics.focusRatio * 40) +
+                ((1 - metrics.meetingRatio) * 20)
+            );
+            fits.push({
+                type: '研究・R&D職',
+                icon: '🔬',
+                score: Math.round(rdScore),
+                description: '新しい技術や手法の探求。深い専門性と探究心が求められる環境です。',
+                match: rdScore > 50
+            });
+
+            // コンサル・顧客折衝適性
+            const consultScore = Math.min(100,
+                (metrics.meetingRatio * 50) +
+                (metrics.activeCategories > 6 ? 30 : 15) +
+                (metrics.eventsPerDay > 4 ? 20 : 10)
+            );
+            fits.push({
+                type: 'コンサル・顧客折衝',
+                icon: '💼',
+                score: Math.round(consultScore),
+                description: '多様なステークホルダーとの協働。コミュニケーションと問題解決力が活かせます。',
+                match: consultScore > 60
+            });
+
+            return fits.sort((a, b) => b.score - a.score);
+        }
+
+        function generateAdvice(data) {
+            const advice = [];
+
+            if (data.meetingRatio > 0.6) {
+                advice.push('ミーティングが多めです。「ミーティングなしDay」を設けて集中時間を確保することを検討してみてください。');
+            }
+            if (data.focusRatio < 0.2) {
+                advice.push('集中作業の時間が少なめです。カレンダーに「Focus Time」をブロックして、深い思考の時間を確保しましょう。');
+            }
+            if (data.weekendRatio > 0.1) {
+                advice.push('週末にも予定が入っています。ワークライフバランスを意識して、休息時間を確保することをおすすめします。');
+            }
+            if (data.morningRatio < 0.2) {
+                advice.push('午前中の予定が少なめです。朝の時間を活用すると、集中力の高い時間帯を有効活用できます。');
+            }
+            if (data.avgMeetingDuration > 60) {
+                advice.push('ミーティングの平均時間が長めです。25分や50分で終わる設計にすると、効率が上がるかもしれません。');
+            }
+            if (data.researchRatio < 0.05) {
+                advice.push('学習・調査の時間を増やすと、長期的なスキルアップにつながります。週に数時間の学習時間を確保してみましょう。');
+            }
+
+            // タイプ別アドバイス
+            const typeAdvice = {
+                'collaborator': 'あなたの強みはチームワークです。ファシリテーションスキルを磨くと、さらに価値を発揮できます。',
+                'deep_worker': 'あなたの強みは集中力です。その強みを活かせる環境（静かなオフィス、リモートワーク）を選びましょう。',
+                'manager': 'あなたにはリーダーシップの素養があります。コーチングスキルを学ぶと、チームの成長をさらに加速できます。',
+                'explorer': 'あなたは探求心が強いタイプです。学んだことをチームに共有する機会を作ると、影響力が広がります。',
+                'executor': 'あなたは実行力が高いタイプです。優先順位付けのスキルを磨くと、さらに成果を上げられます。',
+                'versatile': 'あなたはバランスの取れたタイプです。自分の強みを1つ特化させると、キャリアの軸ができます。'
+            };
+            advice.push(typeAdvice[data.workType]);
+
+            return advice;
+        }
+
+        function renderReport(data, workStyle) {
+            // 基本データ
             document.getElementById('analyzed-days').textContent = data.days;
             document.getElementById('total-events').textContent = data.total_events;
             document.getElementById('total-hours').textContent = data.total_hours;
+            document.getElementById('avg-hours').textContent = data.avg_hours;
 
+            // 働き方タイプ
+            const typeInfo = WORK_TYPES[workStyle.workType];
+            document.getElementById('type-icon').textContent = typeInfo.icon;
+            document.getElementById('type-name').textContent = typeInfo.name;
+            document.getElementById('type-description').textContent = typeInfo.description;
+            document.getElementById('type-traits').innerHTML = typeInfo.traits.map(t => `<span class="trait">${t}</span>`).join('');
+
+            // ワークスタイル指標
+            renderStyleMetrics(workStyle.metrics);
+
+            // 会社フィット
+            renderCompanyFit(workStyle.companyFits);
+
+            // アドバイス
+            document.getElementById('advice-list').innerHTML = workStyle.advice.map(a => `<li>${a}</li>`).join('');
+
+            // チャート
             renderCategoryChart(data.category_summary);
             renderCategoryTable(data.category_summary);
             renderWeekdayChart(data.weekday_summary);
             renderHourlyChart(data.hourly_distribution);
             renderTopEvents(data.top_events);
+        }
+
+        function renderStyleMetrics(metrics) {
+            const container = document.getElementById('style-metrics');
+            container.innerHTML = `
+                <div class="metric-card">
+                    <h4><span class="icon">🤝</span> コラボレーション度</h4>
+                    <div class="meter"><div class="meter-fill" style="width: ${metrics.meetingRatio}%; background: linear-gradient(90deg, #4CAF50, #8BC34A);"></div></div>
+                    <div class="meter-labels"><span>独立作業型</span><span>協働型</span></div>
+                    <p class="metric-desc">ミーティングや協働作業が全体の <strong>${metrics.meetingRatio}%</strong> を占めています</p>
+                </div>
+                <div class="metric-card">
+                    <h4><span class="icon">🎯</span> 集中作業度</h4>
+                    <div class="meter"><div class="meter-fill" style="width: ${metrics.focusRatio}%; background: linear-gradient(90deg, #2196F3, #03A9F4);"></div></div>
+                    <div class="meter-labels"><span>分散</span><span>集中</span></div>
+                    <p class="metric-desc">開発・調査など集中作業が全体の <strong>${metrics.focusRatio}%</strong></p>
+                </div>
+                <div class="metric-card">
+                    <h4><span class="icon">🌅</span> 活動時間帯</h4>
+                    <div class="meter"><div class="meter-fill" style="width: ${metrics.morningRatio}%; background: linear-gradient(90deg, #FF9800, #FFC107);"></div></div>
+                    <div class="meter-labels"><span>夜型</span><span>朝型</span></div>
+                    <p class="metric-desc">午前中の活動が <strong>${metrics.morningRatio}%</strong>（${metrics.morningRatio > 50 ? '朝型' : '夜型'}傾向）</p>
+                </div>
+                <div class="metric-card">
+                    <h4><span class="icon">📅</span> 週末稼働</h4>
+                    <div class="meter"><div class="meter-fill" style="width: ${Math.min(metrics.weekendRatio * 5, 100)}%; background: linear-gradient(90deg, #E91E63, #F44336);"></div></div>
+                    <div class="meter-labels"><span>平日のみ</span><span>週末も稼働</span></div>
+                    <p class="metric-desc">週末の稼働が全体の <strong>${metrics.weekendRatio}%</strong></p>
+                </div>
+                <div class="metric-card">
+                    <h4><span class="icon">📊</span> 1日あたりの予定数</h4>
+                    <p class="metric-value">${metrics.eventsPerDay} 件/日</p>
+                    <p class="metric-desc">${metrics.eventsPerDay > 5 ? '予定が多め。効率的なスケジュール管理が重要です' : metrics.eventsPerDay > 2 ? 'バランスの取れた予定数です' : '予定が少なめ。集中時間が多い働き方です'}</p>
+                </div>
+                <div class="metric-card">
+                    <h4><span class="icon">⏱️</span> 平均ミーティング時間</h4>
+                    <p class="metric-value">${metrics.avgMeetingDuration} 分</p>
+                    <p class="metric-desc">${metrics.avgMeetingDuration > 60 ? '長めのミーティングが多いです' : metrics.avgMeetingDuration > 30 ? '標準的な長さです' : '短時間で効率的なミーティングです'}</p>
+                </div>
+            `;
+        }
+
+        function renderCompanyFit(fits) {
+            const container = document.getElementById('fit-cards');
+            container.innerHTML = fits.slice(0, 4).map(fit => `
+                <div class="fit-card">
+                    <h4><span>${fit.icon}</span> ${fit.type}</h4>
+                    <p>${fit.description}</p>
+                    <div class="fit-score">
+                        <span class="score">${fit.score}%</span>
+                        <span class="stars">${'★'.repeat(Math.round(fit.score / 20))}${'☆'.repeat(5 - Math.round(fit.score / 20))}</span>
+                    </div>
+                </div>
+            `).join('');
         }
 
         function renderCategoryChart(categories) {
@@ -623,11 +1167,13 @@
             const ctx = document.getElementById('weekdayChart').getContext('2d');
             if (weekdayChart) weekdayChart.destroy();
 
+            const colors = weekdays.map(w => w.weekdayIndex === 0 || w.weekdayIndex === 6 ? '#E91E63' : '#4CAF50');
+
             weekdayChart = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: weekdays.map(w => w.weekday),
-                    datasets: [{ label: '稼働時間 (時間)', data: weekdays.map(w => w.hours), backgroundColor: '#4CAF50' }]
+                    datasets: [{ label: '稼働時間 (時間)', data: weekdays.map(w => w.hours), backgroundColor: colors }]
                 },
                 options: {
                     responsive: true,
