@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>エラー - Calendar Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📅 Calendar Analyzer</h1>
+        </header>
+
+        <main class="error-page">
+            <div class="error-box">
+                <h2>⚠️ セットアップが必要です</h2>
+                <p>{{ message }}</p>
+
+                <div class="setup-steps">
+                    <h3>セットアップ手順:</h3>
+                    <ol>
+                        <li><a href="https://console.cloud.google.com" target="_blank">Google Cloud Console</a> にアクセス</li>
+                        <li>プロジェクトを作成し、Google Calendar API を有効化</li>
+                        <li>「認証情報」→「OAuth クライアント ID」を作成（ウェブアプリケーション）</li>
+                        <li>承認済みリダイレクト URI に <code>http://localhost:5000/oauth/callback</code> を追加</li>
+                        <li>認証情報をダウンロードし、<code>client_secret.json</code> としてプロジェクトルートに配置</li>
+                    </ol>
+                </div>
+
+                <a href="{{ url_for('index') }}" class="btn btn-primary">トップに戻る</a>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

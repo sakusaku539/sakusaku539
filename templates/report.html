@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分析レポート - Calendar Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📅 Calendar Analyzer</h1>
+            <nav>
+                <a href="{{ url_for('index') }}">ホーム</a>
+                <a href="{{ url_for('logout') }}">ログアウト</a>
+            </nav>
+        </header>
+
+        <main class="report">
+            <div class="controls">
+                <label for="days">分析期間:</label>
+                <select id="days" onchange="loadReport()">
+                    <option value="7">過去7日間</option>
+                    <option value="14">過去14日間</option>
+                    <option value="30" selected>過去30日間</option>
+                    <option value="60">過去60日間</option>
+                    <option value="90">過去90日間</option>
+                </select>
+                <button onclick="loadReport()" class="btn btn-primary">更新</button>
+            </div>
+
+            <div id="loading" class="loading">
+                <div class="spinner"></div>
+                <p>カレンダーを分析中...</p>
+            </div>
+
+            <div id="report-content" style="display: none;">
+                <!-- サマリー -->
+                <section class="summary-cards">
+                    <div class="card">
+                        <h3>総予定数</h3>
+                        <p class="big-number" id="total-events">-</p>
+                    </div>
+                    <div class="card">
+                        <h3>総稼働時間</h3>
+                        <p class="big-number"><span id="total-hours">-</span> 時間</p>
+                    </div>
+                </section>
+
+                <!-- カテゴリ別 -->
+                <section class="section">
+                    <h2>📊 業務カテゴリ別 時間配分</h2>
+                    <div class="chart-container">
+                        <div class="chart-wrapper">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                        <div class="table-wrapper">
+                            <table id="categoryTable">
+                                <thead>
+                                    <tr>
+                                        <th>カテゴリ</th>
+                                        <th>時間</th>
+                                        <th>件数</th>
+                                        <th>割合</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 曜日別 -->
+                <section class="section">
+                    <h2>📆 曜日別 稼働時間</h2>
+                    <div class="chart-wrapper-full">
+                        <canvas id="weekdayChart"></canvas>
+                    </div>
+                </section>
+
+                <!-- 時間帯別 -->
+                <section class="section">
+                    <h2>🕐 時間帯別 予定分布</h2>
+                    <div class="chart-wrapper-full">
+                        <canvas id="hourlyChart"></canvas>
+                    </div>
+                </section>
+
+                <!-- よく出る予定 -->
+                <section class="section">
+                    <h2>🔄 よく出る予定 Top 10</h2>
+                    <table id="topEventsTable">
+                        <thead>
+                            <tr>
+                                <th>タイトル</th>
+                                <th>カテゴリ</th>
+                                <th>回数</th>
+                                <th>合計時間</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+            </div>
+
+            <div id="error" class="error" style="display: none;">
+                <p>エラーが発生しました。再度お試しください。</p>
+            </div>
+        </main>
+
+        <footer>
+            <p>Calendar Analyzer © 2025</p>
+        </footer>
+    </div>
+
+    <script>
+        let categoryChart, weekdayChart, hourlyChart;
+
+        const COLORS = [
+            '#4CAF50', '#2196F3', '#FF9800', '#E91E63', '#9C27B0',
+            '#00BCD4', '#FFEB3B', '#795548', '#607D8B', '#F44336', '#3F51B5'
+        ];
+
+        async function loadReport() {
+            const days = document.getElementById('days').value;
+
+            document.getElementById('loading').style.display = 'flex';
+            document.getElementById('report-content').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+
+            try {
+                const response = await fetch(`/api/analyze?days=${days}`);
+                if (!response.ok) throw new Error('API Error');
+
+                const data = await response.json();
+                if (data.error) throw new Error(data.error);
+
+                renderReport(data);
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('report-content').style.display = 'block';
+
+            } catch (err) {
+                console.error(err);
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').style.display = 'block';
+            }
+        }
+
+        function renderReport(data) {
+            // サマリー
+            document.getElementById('total-events').textContent = data.total_events;
+            document.getElementById('total-hours').textContent = data.total_hours;
+
+            // カテゴリ円グラフ
+            renderCategoryChart(data.category_summary);
+            renderCategoryTable(data.category_summary);
+
+            // 曜日別棒グラフ
+            renderWeekdayChart(data.weekday_summary);
+
+            // 時間帯別グラフ
+            renderHourlyChart(data.hourly_distribution);
+
+            // よく出る予定
+            renderTopEvents(data.top_events);
+        }
+
+        function renderCategoryChart(categories) {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+
+            if (categoryChart) categoryChart.destroy();
+
+            categoryChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: categories.map(c => c.category),
+                    datasets: [{
+                        data: categories.map(c => c.hours),
+                        backgroundColor: COLORS.slice(0, categories.length),
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => `${ctx.label}: ${ctx.raw}時間 (${categories[ctx.dataIndex].percentage}%)`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderCategoryTable(categories) {
+            const tbody = document.querySelector('#categoryTable tbody');
+            tbody.innerHTML = categories.map(c => `
+                <tr>
+                    <td>${c.category}</td>
+                    <td>${c.hours}h</td>
+                    <td>${c.count}件</td>
+                    <td>${c.percentage}%</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderWeekdayChart(weekdays) {
+            const ctx = document.getElementById('weekdayChart').getContext('2d');
+
+            if (weekdayChart) weekdayChart.destroy();
+
+            weekdayChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: weekdays.map(w => w.weekday),
+                    datasets: [{
+                        label: '稼働時間 (時間)',
+                        data: weekdays.map(w => w.hours),
+                        backgroundColor: '#4CAF50',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: '時間' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function renderHourlyChart(hourly) {
+            const ctx = document.getElementById('hourlyChart').getContext('2d');
+
+            if (hourlyChart) hourlyChart.destroy();
+
+            hourlyChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: hourly.map(h => `${h.hour}:00`),
+                    datasets: [{
+                        label: '予定数',
+                        data: hourly.map(h => h.count),
+                        backgroundColor: '#2196F3',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: '件数' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function renderTopEvents(events) {
+            const tbody = document.querySelector('#topEventsTable tbody');
+            if (events.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4">データがありません</td></tr>';
+                return;
+            }
+            tbody.innerHTML = events.map(e => `
+                <tr>
+                    <td>${e.title}</td>
+                    <td><span class="badge">${e.category}</span></td>
+                    <td>${e.count}回</td>
+                    <td>${e.hours}h</td>
+                </tr>
+            `).join('');
+        }
+
+        // 初期ロード
+        loadReport();
+    </script>
+</body>
+</html>

@@ -1,4 +1,7 @@
-# Google Calendar API
+# Web framework
+flask>=3.0.0
+
+# Google OAuth & Calendar API
 google-api-python-client>=2.100.0
 google-auth-httplib2>=0.1.0
 google-auth-oauthlib>=1.1.0
@@ -6,14 +9,8 @@ google-auth-oauthlib>=1.1.0
 # Data analysis
 pandas>=2.0.0
 
-# Visualization
-matplotlib>=3.7.0
-
 # Date handling
 python-dateutil>=2.8.0
 
-# CLI interface
-click>=8.1.0
-
-# Output formats
-tabulate>=0.9.0
+# Environment variables
+python-dotenv>=1.0.0
