@@ -1,37 +1,22 @@
 # Calendar Analyzer
 
-Googleカレンダーの予定を分析し、業務内容をわかりやすくレポートするWebアプリです。
+カレンダーの予定を分析し、業務内容をわかりやすくレポートするWebアプリです。
+
+**Google Cloud Console の設定不要！** ICSファイルをアップロードするだけで使えます。
 
 ## 機能
 
-- **Googleログインで簡単連携** - アカウント認証だけですぐ使える
+- **設定不要** - ICSファイルをアップロードするだけ
 - **業務カテゴリ自動分類** - ミーティング、開発、レビューなど自動判定
 - **グラフで可視化** - 円グラフ・棒グラフで時間配分を表示
 - **曜日・時間帯分析** - いつ忙しいかパターンを把握
-- **頻出予定の抽出** - よく出る予定をランキング表示
+- **プライバシー安全** - データはサーバーに保存されません
 
 ## クイックスタート
 
-### 1. Google Cloud Console で OAuth 認証情報を作成
-
-1. [Google Cloud Console](https://console.cloud.google.com) にアクセス
-2. プロジェクトを作成
-3. 「APIとサービス」→「ライブラリ」→「Google Calendar API」を有効化
-4. 「APIとサービス」→「OAuth同意画面」を設定
-   - ユーザータイプ: 外部
-   - アプリ名を入力
-   - テストユーザーに自分のGmailを追加
-5. 「APIとサービス」→「認証情報」→「OAuth クライアント ID」を作成
-   - アプリケーションの種類: **ウェブアプリケーション**
-   - 承認済みリダイレクト URI: `http://localhost:5000/oauth/callback`
-6. JSONをダウンロード
-
-### 2. アプリをセットアップ
+### 1. アプリを起動
 
 ```bash
-# 認証情報ファイルを配置
-mv ~/Downloads/client_secret_*.json client_secret.json
-
 # 依存パッケージをインストール
 pip install -r requirements.txt
 
@@ -39,16 +24,33 @@ pip install -r requirements.txt
 python app.py
 ```
 
-### 3. ブラウザでアクセス
+### 2. ブラウザでアクセス
 
-http://localhost:5000 を開き、「Googleでログイン」をクリック
+http://localhost:5000 を開く
 
-## 使い方
+### 3. ICSファイルをアップロード
 
-1. トップページで「Googleでログイン」をクリック
-2. Googleアカウントで認証を許可
-3. 分析期間を選択（7日〜90日）
-4. レポートが自動生成される
+1. [Googleカレンダーの設定](https://calendar.google.com/calendar/r/settings/export) を開く
+2. 「エクスポート」をクリック
+3. ダウンロードしたZIPを解凍
+4. `.ics` ファイルをドラッグ&ドロップ（または選択）
+
+## ICSファイルの取得方法
+
+### Googleカレンダー
+1. https://calendar.google.com/calendar/r/settings/export にアクセス
+2. 「エクスポート」ボタンをクリック
+3. ZIPファイルがダウンロードされるので解凍
+
+### Outlook
+1. カレンダーを開く
+2. 「ファイル」→「保存と共有」→「カレンダーの保存」
+3. ICS形式で保存
+
+### Apple カレンダー
+1. カレンダーを選択
+2. 「ファイル」→「書き出す」→「書き出す...」
+3. ICS形式で保存
 
 ## 業務カテゴリ
 
@@ -71,14 +73,13 @@ http://localhost:5000 を開き、「Googleでログイン」をクリック
 
 - **Backend**: Flask (Python)
 - **Frontend**: Vanilla JS + Chart.js
-- **認証**: Google OAuth 2.0
-- **API**: Google Calendar API
+- **ICSパース**: icalendar
 
-## セキュリティ
+## セキュリティ・プライバシー
 
-- カレンダーデータは読み取り専用（変更不可）
-- データはサーバーに保存されません
-- セッションのみで認証情報を管理
+- アップロードされたファイルはサーバーに保存されません
+- 分析は一時的にメモリ上で行われ、即座に破棄されます
+- 外部サービスへのデータ送信は一切ありません
 
 ## ライセンス
 

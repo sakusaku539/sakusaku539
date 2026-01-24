@@ -1,58 +1,31 @@
 """
-Google Calendar 業務分析 Web アプリケーション
+Calendar Analyzer - ICSファイルから業務分析するWebアプリ
+Google Cloud Console の設定不要！
 """
 
-import os
-import json
 from datetime import datetime, timedelta
-from functools import wraps
-
-from flask import Flask, redirect, url_for, session, request, render_template, jsonify
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import Flow
-from googleapiclient.discovery import build
+from flask import Flask, request, render_template, jsonify
+from icalendar import Calendar
 from dateutil import parser as date_parser
+from dateutil.rrule import rrulestr
 import pandas as pd
 
-# 開発時はHTTPSを無効化（本番では削除すること）
-os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
-
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'your-secret-key-change-in-production')
-
-# Google OAuth設定
-SCOPES = ['https://www.googleapis.com/auth/calendar.readonly']
-CLIENT_SECRETS_FILE = 'client_secret.json'
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max
 
 # 業務カテゴリ定義
 CATEGORIES = {
-    'ミーティング': ['meeting', 'mtg', 'ミーティング', '会議', '打ち合わせ', '打合せ', '定例', 'sync', 'standup', '朝会', '1on1', '1:1'],
-    '開発・実装': ['開発', '実装', 'コーディング', 'coding', 'development', 'dev', 'プログラミング', 'バグ修正', 'bug fix', 'feature'],
+    'ミーティング': ['meeting', 'mtg', 'ミーティング', '会議', '打ち合わせ', '打合せ', '定例', 'sync', 'standup', '朝会', '1on1', '1:1', 'weekly', 'daily'],
+    '開発・実装': ['開発', '実装', 'コーディング', 'coding', 'development', 'dev', 'プログラミング', 'バグ修正', 'bug fix', 'feature', 'sprint'],
     'レビュー': ['レビュー', 'review', 'PR', 'pull request', 'コードレビュー', 'code review'],
     '設計・企画': ['設計', 'design', '企画', 'planning', 'アーキテクチャ', 'architecture', '要件定義', 'spec', '仕様'],
     '調査・学習': ['調査', 'research', '学習', 'learning', '勉強', 'study', '検証', 'PoC', 'spike'],
     'ドキュメント': ['ドキュメント', 'document', 'documentation', '文書', '資料作成', 'wiki'],
     'サポート・対応': ['サポート', 'support', '問い合わせ', 'inquiry', '対応', '障害対応', 'incident'],
     '面接・採用': ['面接', 'interview', '採用', 'recruiting', 'hiring', 'カジュアル面談'],
-    '社内イベント': ['全社', 'all hands', '懇親会', '歓迎会', '送別会', 'オフサイト', 'offsite', 'ランチ', 'lunch'],
-    '休暇・プライベート': ['休暇', '休み', '有給', 'PTO', 'vacation', 'holiday', '休憩', 'block', 'ブロック'],
+    '社内イベント': ['全社', 'all hands', '懇親会', '歓迎会', '送別会', 'オフサイト', 'offsite', 'ランチ', 'lunch', '忘年会', '新年会'],
+    '休暇・プライベート': ['休暇', '休み', '有給', 'PTO', 'vacation', 'holiday', '休憩', 'block', 'ブロック', 'focus time'],
 }
-
-
-def login_required(f):
-    """ログイン必須デコレータ"""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if 'credentials' not in session:
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    return decorated_function
-
-
-def get_calendar_service():
-    """Google Calendar API サービスを取得"""
-    credentials = Credentials(**session['credentials'])
-    return build('calendar', 'v3', credentials=credentials)
 
 
 def categorize_event(title, description=''):
@@ -65,69 +38,81 @@ def categorize_event(title, description=''):
     return 'その他'
 
 
-def fetch_events(service, days=30):
-    """カレンダーイベントを取得"""
-    now = datetime.utcnow()
-    time_min = (now - timedelta(days=days)).isoformat() + 'Z'
-    time_max = now.isoformat() + 'Z'
-
+def parse_ics_file(file_content, days=30):
+    """ICSファイルをパースしてイベントリストを返す"""
+    cal = Calendar.from_ical(file_content)
     events = []
-    page_token = None
 
-    while True:
-        result = service.events().list(
-            calendarId='primary',
-            timeMin=time_min,
-            timeMax=time_max,
-            singleEvents=True,
-            orderBy='startTime',
-            pageToken=page_token
-        ).execute()
+    # 分析対象期間
+    now = datetime.now()
+    start_range = now - timedelta(days=days)
+    end_range = now
 
-        events.extend(result.get('items', []))
-        page_token = result.get('nextPageToken')
-        if not page_token:
-            break
+    for component in cal.walk():
+        if component.name != 'VEVENT':
+            continue
+
+        # タイトル
+        title = str(component.get('summary', '（タイトルなし）'))
+        description = str(component.get('description', '')) if component.get('description') else ''
+
+        # 開始・終了時刻
+        dtstart = component.get('dtstart')
+        dtend = component.get('dtend')
+
+        if not dtstart:
+            continue
+
+        start_dt = dtstart.dt
+        end_dt = dtend.dt if dtend else start_dt
+
+        # date型の場合（終日イベント）はスキップ
+        if not isinstance(start_dt, datetime):
+            continue
+
+        # タイムゾーン対応
+        if start_dt.tzinfo:
+            start_dt = start_dt.replace(tzinfo=None)
+        if end_dt.tzinfo:
+            end_dt = end_dt.replace(tzinfo=None)
+
+        # 期間内かチェック
+        if start_dt < start_range or start_dt > end_range:
+            continue
+
+        # 所要時間（時間）
+        duration_hours = (end_dt - start_dt).total_seconds() / 3600
+
+        # 異常値をスキップ（24時間以上、0以下）
+        if duration_hours <= 0 or duration_hours > 24:
+            continue
+
+        events.append({
+            'title': title,
+            'description': description,
+            'start_time': start_dt,
+            'end_time': end_dt,
+            'duration_hours': duration_hours,
+        })
 
     return events
 
 
 def analyze_events(events):
     """イベントを分析"""
+    if not events:
+        return pd.DataFrame()
+
     data = []
-
     for event in events:
-        title = event.get('summary', '（タイトルなし）')
-        description = event.get('description', '')
-
-        # 開始・終了時刻
-        start = event.get('start', {})
-        end = event.get('end', {})
-
-        if 'dateTime' in start:
-            start_time = date_parser.parse(start['dateTime'])
-            end_time = date_parser.parse(end['dateTime'])
-            is_all_day = False
-        else:
-            start_time = date_parser.parse(start.get('date', ''))
-            end_time = date_parser.parse(end.get('date', ''))
-            is_all_day = True
-
-        # 所要時間（時間）
-        duration_hours = (end_time - start_time).total_seconds() / 3600
-
-        # 終日イベントは除外（または8時間として計算）
-        if is_all_day:
-            continue
-
         data.append({
-            'title': title,
-            'category': categorize_event(title, description),
-            'start_time': start_time,
-            'duration_hours': duration_hours,
-            'date': start_time.date(),
-            'weekday': start_time.strftime('%A'),
-            'hour': start_time.hour,
+            'title': event['title'],
+            'category': categorize_event(event['title'], event['description']),
+            'start_time': event['start_time'],
+            'duration_hours': event['duration_hours'],
+            'date': event['start_time'].date(),
+            'weekday': event['start_time'].strftime('%A'),
+            'hour': event['start_time'].hour,
         })
 
     return pd.DataFrame(data)
@@ -170,11 +155,11 @@ def generate_report(df):
     weekday_summary = df.groupby('weekday')['duration_hours'].sum().round(1)
     weekday_data = []
     for day in weekday_order:
-        if day in weekday_summary.index:
-            weekday_data.append({
-                'weekday': weekday_jp[day],
-                'hours': round(weekday_summary[day], 1)
-            })
+        hours = round(weekday_summary.get(day, 0), 1)
+        weekday_data.append({
+            'weekday': weekday_jp[day],
+            'hours': hours
+        })
 
     # 時間帯別分布
     hourly = df.groupby('hour')['title'].count()
@@ -213,89 +198,37 @@ def generate_report(df):
 @app.route('/')
 def index():
     """トップページ"""
-    logged_in = 'credentials' in session
-    return render_template('index.html', logged_in=logged_in)
+    return render_template('index.html')
 
 
-@app.route('/login')
-def login():
-    """Google OAuth ログイン"""
-    if not os.path.exists(CLIENT_SECRETS_FILE):
-        return render_template('error.html',
-            message='client_secret.json が見つかりません。Google Cloud Console から OAuth クライアント認証情報をダウンロードしてください。')
-
-    flow = Flow.from_client_secrets_file(
-        CLIENT_SECRETS_FILE,
-        scopes=SCOPES,
-        redirect_uri=url_for('oauth_callback', _external=True)
-    )
-    authorization_url, state = flow.authorization_url(
-        access_type='offline',
-        include_granted_scopes='true',
-        prompt='consent'
-    )
-    session['state'] = state
-    return redirect(authorization_url)
-
-
-@app.route('/oauth/callback')
-def oauth_callback():
-    """OAuth コールバック"""
-    if not os.path.exists(CLIENT_SECRETS_FILE):
-        return redirect(url_for('index'))
-
-    flow = Flow.from_client_secrets_file(
-        CLIENT_SECRETS_FILE,
-        scopes=SCOPES,
-        redirect_uri=url_for('oauth_callback', _external=True)
-    )
-    flow.fetch_token(authorization_response=request.url)
-
-    credentials = flow.credentials
-    session['credentials'] = {
-        'token': credentials.token,
-        'refresh_token': credentials.refresh_token,
-        'token_uri': credentials.token_uri,
-        'client_id': credentials.client_id,
-        'client_secret': credentials.client_secret,
-        'scopes': credentials.scopes
-    }
-
-    return redirect(url_for('report'))
-
-
-@app.route('/logout')
-def logout():
-    """ログアウト"""
-    session.clear()
-    return redirect(url_for('index'))
-
-
-@app.route('/report')
-@login_required
-def report():
-    """レポートページ"""
-    return render_template('report.html')
-
-
-@app.route('/api/analyze')
-@login_required
+@app.route('/api/analyze', methods=['POST'])
 def api_analyze():
-    """分析API"""
-    days = request.args.get('days', 30, type=int)
-    days = min(max(days, 7), 365)  # 7〜365日に制限
+    """ICSファイルを分析するAPI"""
+    if 'file' not in request.files:
+        return jsonify({'error': 'ファイルがありません'}), 400
+
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'ファイルが選択されていません'}), 400
+
+    if not file.filename.endswith('.ics'):
+        return jsonify({'error': 'ICSファイル(.ics)をアップロードしてください'}), 400
+
+    days = request.form.get('days', 30, type=int)
+    days = min(max(days, 7), 365)
 
     try:
-        service = get_calendar_service()
-        events = fetch_events(service, days)
+        file_content = file.read()
+        events = parse_ics_file(file_content, days)
         df = analyze_events(events)
         report_data = generate_report(df)
         report_data['days'] = days
+        report_data['filename'] = file.filename
 
         return jsonify(report_data)
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': f'ファイルの解析に失敗しました: {str(e)}'}), 500
 
 
 if __name__ == '__main__':
