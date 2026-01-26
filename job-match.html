@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>転職マッチ診断 - 3者評価システム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        /* カスタムスタイル */
+        .slider-track {
+            background: linear-gradient(to right, #E5E7EB 0%, #E5E7EB 100%);
+        }
+        .bipolar-axis {
+            background: linear-gradient(to right, #FCD34D, #60A5FA);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        accent: '#F59E0B',
+                        background: '#F9FAFB',
+                        textDark: '#1F2937',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-background min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback } = React;
+
+        // ========================================
+        // 定数・設定
+        // ========================================
+
+        // BFI-10質問（求職者用）
+        const BFI_QUESTIONS_SELF = [
+            { id: 1, text: "私は社交的で、外向的だと思う", trait: "E", reversed: false },
+            { id: 2, text: "私は他人に対して批判的になりがちだと思う", trait: "A", reversed: true },
+            { id: 3, text: "私は物事をきちんとこなす、自制心があると思う", trait: "C", reversed: false },
+            { id: 4, text: "私は心配性で、落ち込みやすいと思う", trait: "ES", reversed: true },
+            { id: 5, text: "私は新しいことに興味があり、好奇心が強いと思う", trait: "O", reversed: false },
+            { id: 6, text: "私は控えめで、おとなしいと思う", trait: "E", reversed: true },
+            { id: 7, text: "私は協力的で、人を信頼しやすいと思う", trait: "A", reversed: false },
+            { id: 8, text: "私は少しだらしなく、怠けがちだと思う", trait: "C", reversed: true },
+            { id: 9, text: "私はリラックスしていて、ストレスに強いと思う", trait: "ES", reversed: false },
+            { id: 10, text: "私は想像力に乏しく、芸術には興味がないと思う", trait: "O", reversed: true },
+        ];
+
+        // BFI-10質問（友人用）
+        const BFI_QUESTIONS_PEER = BFI_QUESTIONS_SELF.map(q => ({
+            ...q,
+            text: q.text.replace(/私は/g, "この人は").replace(/だと思う/g, "だと思う")
+        }));
+
+        // OCP質問（企業用）
+        const OCP_QUESTIONS = [
+            { id: 1, text: "当社では細部への注意が重視される", dimension: "detailOriented" },
+            { id: 2, text: "ミスのない正確な仕事が求められる", dimension: "detailOriented" },
+            { id: 3, text: "新しいアイデアや挑戦が歓迎される", dimension: "innovative" },
+            { id: 4, text: "従来のやり方にとらわれない風土がある", dimension: "innovative" },
+            { id: 5, text: "競争意識が高い環境である", dimension: "aggressive" },
+            { id: 6, text: "成果を出すためのプレッシャーがある", dimension: "aggressive" },
+            { id: 7, text: "結果を重視する文化がある", dimension: "outcomeOriented" },
+            { id: 8, text: "目標達成が最優先される", dimension: "outcomeOriented" },
+            { id: 9, text: "安定した働き方ができる", dimension: "stable" },
+            { id: 10, text: "急な変更や混乱が少ない", dimension: "stable" },
+            { id: 11, text: "従業員の幸福を大切にする", dimension: "peopleOriented" },
+            { id: 12, text: "人間関係が良好な職場である", dimension: "peopleOriented" },
+            { id: 13, text: "チームワークを重視する", dimension: "teamOriented" },
+            { id: 14, text: "協力して仕事を進める文化がある", dimension: "teamOriented" },
+        ];
+
+        // 特性の両極表示設定
+        const TRAIT_LABELS = {
+            E: { low: "内省型", high: "社交型", name: "外向性" },
+            A: { low: "独立型", high: "協調型", name: "協調性" },
+            C: { low: "柔軟型", high: "計画型", name: "勤勉性" },
+            ES: { low: "敏感型", high: "安定型", name: "感情安定性" },
+            O: { low: "実践型", high: "探究型", name: "開放性" },
+        };
+
+        // タイプ定義
+        const TYPE_DEFINITIONS = [
+            { conditions: { E: "high", A: "high", C: "high" }, name: "コーディネーター", desc: "チームをまとめ、計画的に推進する" },
+            { conditions: { E: "high", O: "high", C: "low" }, name: "イノベーター", desc: "新しいアイデアを生み出し発信する" },
+            { conditions: { E: "low", C: "high", ES: "high" }, name: "アナリスト", desc: "冷静に分析し、着実に実行する" },
+            { conditions: { A: "high", ES: "high", E: "low" }, name: "サポーター", desc: "安定感があり、周囲を支える" },
+            { conditions: { O: "high", A: "low", E: "high" }, name: "チャレンジャー", desc: "独自の視点で新境地を開拓する" },
+            { conditions: { C: "high", O: "high", A: "low" }, name: "クリエイター", desc: "計画的かつ創造的に成果を出す" },
+            { conditions: { E: "low", C: "low", O: "high" }, name: "ドリーマー", desc: "自由な発想で可能性を探る" },
+            { conditions: { E: "high", A: "low", C: "high" }, name: "リーダー", desc: "決断力があり、目標達成を推進する" },
+            { conditions: { A: "high", O: "high", C: "low" }, name: "メディエーター", desc: "柔軟に人と人をつなぐ" },
+            { conditions: { E: "low", A: "high", C: "high" }, name: "エグゼキューター", desc: "堅実に任務を遂行する" },
+            { conditions: { ES: "high", O: "low", C: "high" }, name: "スタビライザー", desc: "安定と秩序を維持する" },
+            { conditions: { E: "high", A: "high", C: "low" }, name: "コネクター", desc: "人脈を広げ、関係を構築する" },
+        ];
+
+        // ギャップ解釈テキスト
+        const GAP_INTERPRETATIONS = {
+            E: {
+                selfHigher: "自分では社交的だと感じていますが、周囲からはより落ち着いた印象を持たれているようです",
+                peerHigher: "周囲はあなたを、自己認識以上に社交的でエネルギッシュだと感じています"
+            },
+            A: {
+                selfHigher: "自己認識では協調的ですが、周囲からは自分の意見をしっかり持つ人と見られています",
+                peerHigher: "周囲はあなたを、自己認識以上にチームプレイヤーだと評価しています"
+            },
+            C: {
+                selfHigher: "自分では計画的だと思っていますが、周囲からはより柔軟な人と見られています",
+                peerHigher: "周囲はあなたを、自己認識以上に信頼性が高く計画的だと感じています"
+            },
+            ES: {
+                selfHigher: "この特性は自己評価を優先します",
+                peerHigher: "この特性は自己評価を優先します"
+            },
+            O: {
+                selfHigher: "自分では好奇心が強いと感じていますが、周囲からはより実践的な人と見られています",
+                peerHigher: "周囲はあなたを、自己認識以上に創造的で新しいことに開かれた人だと評価しています"
+            }
+        };
+
+        // ========================================
+        // ユーティリティ関数
+        // ========================================
+
+        // ID生成
+        const generateId = () => Math.random().toString(36).substring(2, 10);
+
+        // スコア計算
+        const calculateScores = (answers, questions) => {
+            const traits = { E: [], A: [], C: [], ES: [], O: [] };
+
+            questions.forEach((q, index) => {
+                let score = answers[index] || 3;
+                if (q.reversed) score = 6 - score;
+                traits[q.trait].push(score);
+            });
+
+            const result = {};
+            Object.keys(traits).forEach(trait => {
+                const avg = traits[trait].reduce((a, b) => a + b, 0) / traits[trait].length;
+                result[trait] = Math.round(((avg - 1) / 4) * 100);
+            });
+
+            return result;
+        };
+
+        // タイプ判定
+        const determineType = (scores) => {
+            const levels = {};
+            Object.keys(scores).forEach(trait => {
+                levels[trait] = scores[trait] >= 50 ? "high" : "low";
+            });
+
+            for (const typeDef of TYPE_DEFINITIONS) {
+                let matches = true;
+                for (const [trait, level] of Object.entries(typeDef.conditions)) {
+                    if (levels[trait] !== level) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) return typeDef;
+            }
+
+            // デフォルト
+            return { name: "バランサー", desc: "複数の特性をバランスよく持ち合わせている" };
+        };
+
+        // 友人評価の平均計算
+        const calculatePeerAverage = (peerAssessments) => {
+            if (!peerAssessments || peerAssessments.length === 0) return null;
+
+            const totals = { E: 0, A: 0, C: 0, ES: 0, O: 0 };
+            peerAssessments.forEach(peer => {
+                Object.keys(totals).forEach(trait => {
+                    totals[trait] += peer.scores[trait];
+                });
+            });
+
+            const result = {};
+            Object.keys(totals).forEach(trait => {
+                result[trait] = Math.round(totals[trait] / peerAssessments.length);
+            });
+
+            return result;
+        };
+
+        // LocalStorage操作
+        const storage = {
+            getUsers: () => JSON.parse(localStorage.getItem('jobMatchUsers') || '{}'),
+            saveUser: (user) => {
+                const users = storage.getUsers();
+                users[user.id] = user;
+                localStorage.setItem('jobMatchUsers', JSON.stringify(users));
+            },
+            getUser: (id) => storage.getUsers()[id],
+            getCompanies: () => JSON.parse(localStorage.getItem('jobMatchCompanies') || '{}'),
+            saveCompany: (company) => {
+                const companies = storage.getCompanies();
+                companies[company.id] = company;
+                localStorage.setItem('jobMatchCompanies', JSON.stringify(companies));
+            },
+            getCompany: (id) => storage.getCompanies()[id],
+        };
+
+        // ========================================
+        // コンポーネント
+        // ========================================
+
+        // ナビゲーションバー
+        const NavBar = ({ currentPage, setCurrentPage }) => (
+            <nav className="bg-white shadow-sm border-b">
+                <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+                    <button
+                        onClick={() => setCurrentPage({ name: 'home' })}
+                        className="text-lg font-bold text-primary hover:text-blue-700 transition"
+                    >
+                        転職マッチ診断
+                    </button>
+                    <div className="text-sm text-gray-500">
+                        3者評価システム
+                    </div>
+                </div>
+            </nav>
+        );
+
+        // プログレスバー
+        const ProgressBar = ({ current, total }) => (
+            <div className="mb-6">
+                <div className="flex justify-between text-sm text-gray-600 mb-2">
+                    <span>質問 {current} / {total}</span>
+                    <span>{Math.round((current / total) * 100)}%</span>
+                </div>
+                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                        className="h-full bg-primary transition-all duration-300"
+                        style={{ width: `${(current / total) * 100}%` }}
+                    />
+                </div>
+            </div>
+        );
+
+        // 5段階評価コンポーネント
+        const RatingScale = ({ value, onChange }) => {
+            const labels = ["全く当てはまらない", "あまり当てはまらない", "どちらともいえない", "やや当てはまる", "とても当てはまる"];
+
+            return (
+                <div className="space-y-3">
+                    <div className="flex justify-between">
+                        {[1, 2, 3, 4, 5].map(num => (
+                            <button
+                                key={num}
+                                onClick={() => onChange(num)}
+                                className={`w-12 h-12 rounded-full border-2 transition-all text-lg font-medium
+                                    ${value === num
+                                        ? 'bg-primary border-primary text-white scale-110'
+                                        : 'bg-white border-gray-300 text-gray-600 hover:border-primary hover:text-primary'
+                                    }`}
+                            >
+                                {num}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="flex justify-between text-xs text-gray-500 px-1">
+                        <span>{labels[0]}</span>
+                        <span>{labels[4]}</span>
+                    </div>
+                    {value && (
+                        <p className="text-center text-sm text-primary font-medium fade-in">
+                            {labels[value - 1]}
+                        </p>
+                    )}
+                </div>
+            );
+        };
+
+        // 両極軸表示
+        const BipolarAxis = ({ trait, score, secondScore = null, showLabels = true }) => {
+            const labels = TRAIT_LABELS[trait];
+            const position = Math.max(0, Math.min(100, score));
+            const secondPosition = secondScore !== null ? Math.max(0, Math.min(100, secondScore)) : null;
+
+            return (
+                <div className="mb-4">
+                    {showLabels && (
+                        <div className="flex justify-between items-center mb-2">
+                            <span className="text-sm font-medium text-gray-700">{labels.name}</span>
+                            <span className="text-sm text-gray-500">
+                                {score}点
+                                {secondScore !== null && <span className="text-accent ml-2">/ {secondScore}点</span>}
+                            </span>
+                        </div>
+                    )}
+                    <div className="relative">
+                        <div className="flex justify-between text-xs text-gray-500 mb-1">
+                            <span className="bg-yellow-100 px-2 py-0.5 rounded">{labels.low}</span>
+                            <span className="bg-blue-100 px-2 py-0.5 rounded">{labels.high}</span>
+                        </div>
+                        <div className="h-3 bipolar-axis rounded-full relative">
+                            {/* 自己評価マーカー */}
+                            <div
+                                className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white border-3 border-primary rounded-full shadow-md transition-all duration-500"
+                                style={{ left: `calc(${position}% - 8px)` }}
+                                title={`自己評価: ${score}`}
+                            />
+                            {/* 他者評価マーカー */}
+                            {secondPosition !== null && (
+                                <div
+                                    className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white border-3 border-accent rounded-full shadow-md transition-all duration-500"
+                                    style={{ left: `calc(${secondPosition}% - 8px)` }}
+                                    title={`他者評価: ${secondScore}`}
+                                />
+                            )}
+                        </div>
+                        {secondScore !== null && (
+                            <div className="flex justify-end gap-4 mt-1 text-xs">
+                                <span className="flex items-center gap-1">
+                                    <span className="w-3 h-3 border-2 border-primary rounded-full"></span>
+                                    自己
+                                </span>
+                                <span className="flex items-center gap-1">
+                                    <span className="w-3 h-3 border-2 border-accent rounded-full"></span>
+                                    他者
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // ギャップ分析カード
+        const GapAnalysisCard = ({ trait, selfScore, peerScore }) => {
+            const gap = selfScore - peerScore;
+            const absGap = Math.abs(gap);
+            const labels = TRAIT_LABELS[trait];
+
+            let interpretation = "";
+            let gapLevel = "";
+
+            if (absGap <= 10) {
+                interpretation = "自己認識と他者評価がよく一致しています";
+                gapLevel = "match";
+            } else if (absGap <= 20) {
+                interpretation = gap > 0
+                    ? GAP_INTERPRETATIONS[trait].selfHigher
+                    : GAP_INTERPRETATIONS[trait].peerHigher;
+                gapLevel = "moderate";
+            } else {
+                interpretation = gap > 0
+                    ? GAP_INTERPRETATIONS[trait].selfHigher
+                    : GAP_INTERPRETATIONS[trait].peerHigher;
+                interpretation += " 大きなギャップがあります。これは隠れた強み（または改善点）かもしれません。";
+                gapLevel = "large";
+            }
+
+            const bgColors = {
+                match: "bg-green-50 border-green-200",
+                moderate: "bg-yellow-50 border-yellow-200",
+                large: "bg-red-50 border-red-200"
+            };
+
+            return (
+                <div className={`p-4 rounded-lg border ${bgColors[gapLevel]} mb-4`}>
+                    <div className="flex justify-between items-center mb-3">
+                        <h4 className="font-medium text-gray-800">{labels.name}</h4>
+                        <span className={`text-sm px-2 py-1 rounded ${
+                            gapLevel === 'match' ? 'bg-green-200 text-green-800' :
+                            gapLevel === 'moderate' ? 'bg-yellow-200 text-yellow-800' :
+                            'bg-red-200 text-red-800'
+                        }`}>
+                            差分: {gap > 0 ? '+' : ''}{gap}
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mb-3 text-sm">
+                        <div className="bg-white p-2 rounded">
+                            <span className="text-gray-500">自己評価:</span>
+                            <span className="font-bold text-primary ml-2">{selfScore}</span>
+                        </div>
+                        <div className="bg-white p-2 rounded">
+                            <span className="text-gray-500">他者評価:</span>
+                            <span className="font-bold text-accent ml-2">{peerScore}</span>
+                        </div>
+                    </div>
+
+                    <BipolarAxis trait={trait} score={selfScore} secondScore={peerScore} showLabels={false} />
+
+                    <p className="text-sm text-gray-700 mt-3">{interpretation}</p>
+                </div>
+            );
+        };
+
+        // ========================================
+        // ページコンポーネント
+        // ========================================
+
+        // ホームページ
+        const HomePage = ({ setCurrentPage }) => (
+            <div className="max-w-4xl mx-auto px-4 py-8">
+                <div className="text-center mb-12">
+                    <h1 className="text-3xl font-bold text-textDark mb-4">
+                        転職マッチ診断
+                    </h1>
+                    <p className="text-lg text-gray-600 mb-2">
+                        3者評価で見つける、本当の自分と理想の職場
+                    </p>
+                    <p className="text-gray-500">
+                        自己評価・他者評価・企業文化を多角的に分析し、<br />
+                        転職のミスマッチを防ぎます
+                    </p>
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-6 mb-12">
+                    {/* 求職者カード */}
+                    <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100 hover:shadow-lg transition">
+                        <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4 mx-auto">
+                            <svg className="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                        </div>
+                        <h2 className="text-xl font-bold text-center mb-2">求職者</h2>
+                        <p className="text-gray-600 text-sm text-center mb-4">
+                            BFI-10診断で自分の性格特性を把握し、友人からの評価と比較できます
+                        </p>
+                        <button
+                            onClick={() => setCurrentPage({ name: 'selfAssessment' })}
+                            className="w-full py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition"
+                        >
+                            診断を始める
+                        </button>
+                    </div>
+
+                    {/* 友人カード */}
+                    <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100 hover:shadow-lg transition">
+                        <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mb-4 mx-auto">
+                            <svg className="w-8 h-8 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                        </div>
+                        <h2 className="text-xl font-bold text-center mb-2">友人・同僚</h2>
+                        <p className="text-gray-600 text-sm text-center mb-4">
+                            共有リンクから友人の性格を第三者視点で評価します
+                        </p>
+                        <button
+                            onClick={() => setCurrentPage({ name: 'peerInput' })}
+                            className="w-full py-3 bg-accent text-white rounded-lg font-medium hover:bg-orange-500 transition"
+                        >
+                            友人を評価する
+                        </button>
+                    </div>
+
+                    {/* 企業カード */}
+                    <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100 hover:shadow-lg transition">
+                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4 mx-auto">
+                            <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                        </div>
+                        <h2 className="text-xl font-bold text-center mb-2">企業</h2>
+                        <p className="text-gray-600 text-sm text-center mb-4">
+                            組織文化プロフィールを登録し、マッチする人材を見つけます
+                        </p>
+                        <button
+                            onClick={() => setCurrentPage({ name: 'companyProfile' })}
+                            className="w-full py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition"
+                        >
+                            企業登録する
+                        </button>
+                    </div>
+                </div>
+
+                {/* 仕組み説明 */}
+                <div className="bg-white rounded-xl shadow-md p-8">
+                    <h3 className="text-xl font-bold text-center mb-6">3者評価の仕組み</h3>
+                    <div className="flex flex-col md:flex-row items-center justify-center gap-4">
+                        <div className="text-center">
+                            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                                <span className="text-primary font-bold">1</span>
+                            </div>
+                            <p className="text-sm">求職者が<br />自己診断</p>
+                        </div>
+                        <div className="text-gray-300 text-2xl hidden md:block">→</div>
+                        <div className="text-center">
+                            <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                                <span className="text-accent font-bold">2</span>
+                            </div>
+                            <p className="text-sm">友人に共有<br />他者評価を収集</p>
+                        </div>
+                        <div className="text-gray-300 text-2xl hidden md:block">→</div>
+                        <div className="text-center">
+                            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                                <span className="text-green-600 font-bold">3</span>
+                            </div>
+                            <p className="text-sm">ギャップ分析で<br />自己理解を深める</p>
+                        </div>
+                        <div className="text-gray-300 text-2xl hidden md:block">→</div>
+                        <div className="text-center">
+                            <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                                <span className="text-purple-600 font-bold">4</span>
+                            </div>
+                            <p className="text-sm">企業文化と<br />マッチング</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 求職者診断ページ
+        const SelfAssessmentPage = ({ setCurrentPage }) => {
+            const [currentQuestion, setCurrentQuestion] = useState(0);
+            const [answers, setAnswers] = useState({});
+            const [isComplete, setIsComplete] = useState(false);
+            const [userId, setUserId] = useState(null);
+
+            const handleAnswer = (value) => {
+                const newAnswers = { ...answers, [currentQuestion]: value };
+                setAnswers(newAnswers);
+
+                if (currentQuestion < BFI_QUESTIONS_SELF.length - 1) {
+                    setTimeout(() => setCurrentQuestion(currentQuestion + 1), 300);
+                } else {
+                    // 診断完了
+                    const scores = calculateScores(
+                        BFI_QUESTIONS_SELF.map((_, i) => newAnswers[i]),
+                        BFI_QUESTIONS_SELF
+                    );
+                    const type = determineType(scores);
+                    const newUserId = generateId();
+
+                    const userData = {
+                        id: newUserId,
+                        selfAssessment: scores,
+                        peerAssessments: [],
+                        type: type.name,
+                        typeDesc: type.desc,
+                        createdAt: new Date().toISOString()
+                    };
+
+                    storage.saveUser(userData);
+                    setUserId(newUserId);
+                    setIsComplete(true);
+                }
+            };
+
+            const handlePrevious = () => {
+                if (currentQuestion > 0) {
+                    setCurrentQuestion(currentQuestion - 1);
+                }
+            };
+
+            if (isComplete) {
+                const shareUrl = `${window.location.origin}${window.location.pathname}?peer=${userId}`;
+
+                return (
+                    <div className="max-w-2xl mx-auto px-4 py-8 text-center">
+                        <div className="bg-white rounded-xl shadow-md p-8">
+                            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <svg className="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                            </div>
+                            <h2 className="text-2xl font-bold mb-4">診断が完了しました！</h2>
+                            <p className="text-gray-600 mb-6">
+                                友人・同僚に以下のリンクを共有して、<br />
+                                他者からの評価を集めましょう
+                            </p>
+
+                            <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                                <p className="text-sm text-gray-500 mb-2">共有リンク</p>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={shareUrl}
+                                        readOnly
+                                        className="flex-1 p-2 border rounded text-sm bg-white"
+                                    />
+                                    <button
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(shareUrl);
+                                            alert('リンクをコピーしました！');
+                                        }}
+                                        className="px-4 py-2 bg-primary text-white rounded hover:bg-blue-600 transition"
+                                    >
+                                        コピー
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="flex gap-4 justify-center">
+                                <button
+                                    onClick={() => setCurrentPage({ name: 'results', params: { userId } })}
+                                    className="px-6 py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition"
+                                >
+                                    結果を見る
+                                </button>
+                                <button
+                                    onClick={() => setCurrentPage({ name: 'home' })}
+                                    className="px-6 py-3 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 transition"
+                                >
+                                    ホームに戻る
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            const question = BFI_QUESTIONS_SELF[currentQuestion];
+
+            return (
+                <div className="max-w-2xl mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-md p-8">
+                        <h2 className="text-xl font-bold mb-6 text-center">自己診断（BFI-10）</h2>
+
+                        <ProgressBar current={currentQuestion + 1} total={BFI_QUESTIONS_SELF.length} />
+
+                        <div className="mb-8 fade-in" key={currentQuestion}>
+                            <p className="text-lg text-center text-gray-800 mb-8">
+                                {question.text}
+                            </p>
+                            <RatingScale
+                                value={answers[currentQuestion]}
+                                onChange={handleAnswer}
+                            />
+                        </div>
+
+                        <div className="flex justify-between">
+                            <button
+                                onClick={handlePrevious}
+                                disabled={currentQuestion === 0}
+                                className={`px-4 py-2 rounded transition ${
+                                    currentQuestion === 0
+                                        ? 'text-gray-300 cursor-not-allowed'
+                                        : 'text-gray-600 hover:text-gray-800'
+                                }`}
+                            >
+                                ← 前の質問
+                            </button>
+                            <span className="text-gray-400 text-sm">
+                                質問 {currentQuestion + 1} / {BFI_QUESTIONS_SELF.length}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // 友人評価ID入力ページ
+        const PeerInputPage = ({ setCurrentPage }) => {
+            const [inputId, setInputId] = useState('');
+            const [error, setError] = useState('');
+
+            const handleSubmit = () => {
+                if (!inputId.trim()) {
+                    setError('IDを入力してください');
+                    return;
+                }
+                const user = storage.getUser(inputId.trim());
+                if (!user) {
+                    setError('該当するユーザーが見つかりません');
+                    return;
+                }
+                setCurrentPage({ name: 'peerAssessment', params: { userId: inputId.trim() } });
+            };
+
+            return (
+                <div className="max-w-md mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-md p-8">
+                        <h2 className="text-xl font-bold mb-6 text-center">友人を評価する</h2>
+                        <p className="text-gray-600 text-center mb-6">
+                            共有されたリンクのIDを入力してください
+                        </p>
+
+                        <div className="mb-4">
+                            <input
+                                type="text"
+                                value={inputId}
+                                onChange={(e) => { setInputId(e.target.value); setError(''); }}
+                                placeholder="例: abc12345"
+                                className="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                            />
+                            {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
+                        </div>
+
+                        <button
+                            onClick={handleSubmit}
+                            className="w-full py-3 bg-accent text-white rounded-lg font-medium hover:bg-orange-500 transition"
+                        >
+                            評価を始める
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // 友人評価診断ページ
+        const PeerAssessmentPage = ({ userId, setCurrentPage }) => {
+            const [currentQuestion, setCurrentQuestion] = useState(0);
+            const [answers, setAnswers] = useState({});
+            const [isComplete, setIsComplete] = useState(false);
+            const [user, setUser] = useState(null);
+
+            useEffect(() => {
+                const userData = storage.getUser(userId);
+                if (!userData) {
+                    setCurrentPage({ name: 'home' });
+                    return;
+                }
+                setUser(userData);
+            }, [userId]);
+
+            const handleAnswer = (value) => {
+                const newAnswers = { ...answers, [currentQuestion]: value };
+                setAnswers(newAnswers);
+
+                if (currentQuestion < BFI_QUESTIONS_PEER.length - 1) {
+                    setTimeout(() => setCurrentQuestion(currentQuestion + 1), 300);
+                } else {
+                    // 評価完了
+                    const scores = calculateScores(
+                        BFI_QUESTIONS_PEER.map((_, i) => newAnswers[i]),
+                        BFI_QUESTIONS_PEER
+                    );
+
+                    const updatedUser = { ...user };
+                    updatedUser.peerAssessments.push({
+                        respondentId: generateId(),
+                        scores,
+                        createdAt: new Date().toISOString()
+                    });
+
+                    storage.saveUser(updatedUser);
+                    setIsComplete(true);
+                }
+            };
+
+            const handlePrevious = () => {
+                if (currentQuestion > 0) {
+                    setCurrentQuestion(currentQuestion - 1);
+                }
+            };
+
+            if (!user) return null;
+
+            if (isComplete) {
+                return (
+                    <div className="max-w-2xl mx-auto px-4 py-8 text-center">
+                        <div className="bg-white rounded-xl shadow-md p-8">
+                            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <svg className="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                            </div>
+                            <h2 className="text-2xl font-bold mb-4">評価が完了しました！</h2>
+                            <p className="text-gray-600 mb-6">
+                                ご協力ありがとうございました。<br />
+                                あなたの評価は友人の自己理解に役立ちます。
+                            </p>
+                            <button
+                                onClick={() => setCurrentPage({ name: 'home' })}
+                                className="px-6 py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition"
+                            >
+                                ホームに戻る
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            const question = BFI_QUESTIONS_PEER[currentQuestion];
+
+            return (
+                <div className="max-w-2xl mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-md p-8">
+                        <h2 className="text-xl font-bold mb-2 text-center">友人・同僚の評価</h2>
+                        <p className="text-gray-500 text-sm text-center mb-6">
+                            第三者視点で回答してください
+                        </p>
+
+                        <ProgressBar current={currentQuestion + 1} total={BFI_QUESTIONS_PEER.length} />
+
+                        <div className="mb-8 fade-in" key={currentQuestion}>
+                            <p className="text-lg text-center text-gray-800 mb-8">
+                                {question.text}
+                            </p>
+                            <RatingScale
+                                value={answers[currentQuestion]}
+                                onChange={handleAnswer}
+                            />
+                        </div>
+
+                        <div className="flex justify-between">
+                            <button
+                                onClick={handlePrevious}
+                                disabled={currentQuestion === 0}
+                                className={`px-4 py-2 rounded transition ${
+                                    currentQuestion === 0
+                                        ? 'text-gray-300 cursor-not-allowed'
+                                        : 'text-gray-600 hover:text-gray-800'
+                                }`}
+                            >
+                                ← 前の質問
+                            </button>
+                            <span className="text-gray-400 text-sm">
+                                質問 {currentQuestion + 1} / {BFI_QUESTIONS_PEER.length}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // 企業プロフィールページ
+        const CompanyProfilePage = ({ setCurrentPage }) => {
+            const [step, setStep] = useState(1);
+            const [companyName, setCompanyName] = useState('');
+            const [ocpAnswers, setOcpAnswers] = useState({});
+            const [demographics, setDemographics] = useState({
+                ageDistribution: { "20s": 25, "30s": 25, "40s": 25, "50s+": 25 },
+                parentRatio: 30,
+                remoteFlexibility: 3,
+                flexTime: "コアタイムあり"
+            });
+            const [isComplete, setIsComplete] = useState(false);
+            const [companyId, setCompanyId] = useState(null);
+
+            const handleOcpAnswer = (questionId, value) => {
+                setOcpAnswers({ ...ocpAnswers, [questionId]: value });
+            };
+
+            const handleSubmit = () => {
+                // OCP計算
+                const dimensions = {};
+                const dimensionQuestions = {};
+
+                OCP_QUESTIONS.forEach(q => {
+                    if (!dimensionQuestions[q.dimension]) {
+                        dimensionQuestions[q.dimension] = [];
+                    }
+                    dimensionQuestions[q.dimension].push(ocpAnswers[q.id] || 3);
+                });
+
+                Object.keys(dimensionQuestions).forEach(dim => {
+                    const scores = dimensionQuestions[dim];
+                    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+                    dimensions[dim] = Math.round(((avg - 1) / 4) * 100);
+                });
+
+                const newCompanyId = generateId();
+                const companyData = {
+                    id: newCompanyId,
+                    name: companyName,
+                    culture: dimensions,
+                    demographics,
+                    createdAt: new Date().toISOString()
+                };
+
+                storage.saveCompany(companyData);
+                setCompanyId(newCompanyId);
+                setIsComplete(true);
+            };
+
+            if (isComplete) {
+                return (
+                    <div className="max-w-2xl mx-auto px-4 py-8 text-center">
+                        <div className="bg-white rounded-xl shadow-md p-8">
+                            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <svg className="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                            </div>
+                            <h2 className="text-2xl font-bold mb-4">企業プロフィールを登録しました</h2>
+                            <p className="text-gray-600 mb-4">企業ID: <code className="bg-gray-100 px-2 py-1 rounded">{companyId}</code></p>
+                            <button
+                                onClick={() => setCurrentPage({ name: 'home' })}
+                                className="px-6 py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition"
+                            >
+                                ホームに戻る
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="max-w-2xl mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-md p-8">
+                        <h2 className="text-xl font-bold mb-6 text-center">企業プロフィール登録</h2>
+
+                        {/* ステップ表示 */}
+                        <div className="flex justify-center mb-8">
+                            {[1, 2, 3].map(s => (
+                                <div key={s} className="flex items-center">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+                                        step >= s ? 'bg-primary text-white' : 'bg-gray-200 text-gray-500'
+                                    }`}>
+                                        {s}
+                                    </div>
+                                    {s < 3 && <div className={`w-12 h-1 ${step > s ? 'bg-primary' : 'bg-gray-200'}`} />}
+                                </div>
+                            ))}
+                        </div>
+
+                        {step === 1 && (
+                            <div className="fade-in">
+                                <h3 className="text-lg font-medium mb-4">企業名</h3>
+                                <input
+                                    type="text"
+                                    value={companyName}
+                                    onChange={(e) => setCompanyName(e.target.value)}
+                                    placeholder="株式会社〇〇"
+                                    className="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary mb-6"
+                                />
+                                <button
+                                    onClick={() => setStep(2)}
+                                    disabled={!companyName.trim()}
+                                    className="w-full py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition disabled:bg-gray-300"
+                                >
+                                    次へ
+                                </button>
+                            </div>
+                        )}
+
+                        {step === 2 && (
+                            <div className="fade-in">
+                                <h3 className="text-lg font-medium mb-4">組織文化（OCP）</h3>
+                                <p className="text-gray-500 text-sm mb-6">各項目について、貴社にどの程度当てはまるか評価してください</p>
+
+                                <div className="space-y-6 max-h-96 overflow-y-auto pr-2">
+                                    {OCP_QUESTIONS.map(q => (
+                                        <div key={q.id} className="border-b pb-4">
+                                            <p className="text-gray-800 mb-3">{q.text}</p>
+                                            <div className="flex justify-between gap-2">
+                                                {[1, 2, 3, 4, 5].map(num => (
+                                                    <button
+                                                        key={num}
+                                                        onClick={() => handleOcpAnswer(q.id, num)}
+                                                        className={`flex-1 py-2 rounded border transition text-sm ${
+                                                            ocpAnswers[q.id] === num
+                                                                ? 'bg-primary border-primary text-white'
+                                                                : 'bg-white border-gray-300 text-gray-600 hover:border-primary'
+                                                        }`}
+                                                    >
+                                                        {num}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="flex gap-4 mt-6">
+                                    <button
+                                        onClick={() => setStep(1)}
+                                        className="flex-1 py-3 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 transition"
+                                    >
+                                        戻る
+                                    </button>
+                                    <button
+                                        onClick={() => setStep(3)}
+                                        disabled={Object.keys(ocpAnswers).length < OCP_QUESTIONS.length}
+                                        className="flex-1 py-3 bg-primary text-white rounded-lg font-medium hover:bg-blue-600 transition disabled:bg-gray-300"
+                                    >
+                                        次へ
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {step === 3 && (
+                            <div className="fade-in">
+                                <h3 className="text-lg font-medium mb-4">追加情報</h3>
+
+                                <div className="space-y-6">
+                                    {/* 子育て世代比率 */}
+                                    <div>
+                                        <label className="block text-gray-700 mb-2">
+                                            子育て世代の比率: {demographics.parentRatio}%
+                                        </label>
+                                        <input
+                                            type="range"
+                                            min="0"
+                                            max="100"
+                                            value={demographics.parentRatio}
+                                            onChange={(e) => setDemographics({...demographics, parentRatio: parseInt(e.target.value)})}
+                                            className="w-full"
+                                        />
+                                    </div>
+
+                                    {/* リモートワーク柔軟性 */}
+                                    <div>
+                                        <label className="block text-gray-700 mb-2">リモートワーク柔軟性</label>
+                                        <div className="flex gap-2">
+                                            {[
+                                                { value: 1, label: "フル出社" },
+                                                { value: 2, label: "週1-2リモート" },
+                                                { value: 3, label: "ハイブリッド" },
+                                                { value: 4, label: "リモート中心" },
+                                                { value: 5, label: "フルリモート" },
+                                            ].map(opt => (
+                                                <button
+                                                    key={opt.value}
+                                                    onClick={() => setDemographics({...demographics, remoteFlexibility: opt.value})}
+                                                    className={`flex-1 py-2 px-1 rounded border text-xs transition ${
+                                                        demographics.remoteFlexibility === opt.value
+                                                            ? 'bg-primary border-primary text-white'
+                                                            : 'bg-white border-gray-300 text-gray-600 hover:border-primary'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* フレックスタイム */}
+                                    <div>
+                                        <label className="block text-gray-700 mb-2">フレックスタイム</label>
+                                        <div className="flex gap-2">
+                                            {["なし", "コアタイムあり", "フルフレックス"].map(opt => (
+                                                <button
+                                                    key={opt}
+                                                    onClick={() => setDemographics({...demographics, flexTime: opt})}
+                                                    className={`flex-1 py-2 rounded border transition ${
+                                                        demographics.flexTime === opt
+                                                            ? 'bg-primary border-primary text-white'
+                                                            : 'bg-white border-gray-300 text-gray-600 hover:border-primary'
+                                                    }`}
+                                                >
+                                                    {opt}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-4 mt-8">
+                                    <button
+                                        onClick={() => setStep(2)}
+                                        className="flex-1 py-3 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 transition"
+                                    >
+                                        戻る
+                                    </button>
+                                    <button
+                                        onClick={handleSubmit}
+                                        className="flex-1 py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition"
+                                    >
+                                        登録する
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // 結果表示ページ
+        const ResultsPage = ({ userId, setCurrentPage }) => {
+            const [user, setUser] = useState(null);
+            const [refreshKey, setRefreshKey] = useState(0);
+
+            useEffect(() => {
+                const userData = storage.getUser(userId);
+                if (!userData) {
+                    setCurrentPage({ name: 'home' });
+                    return;
+                }
+                setUser(userData);
+            }, [userId, refreshKey]);
+
+            const handleRefresh = () => {
+                setRefreshKey(prev => prev + 1);
+            };
+
+            if (!user) return null;
+
+            const peerAverage = calculatePeerAverage(user.peerAssessments);
+            const traits = ['E', 'A', 'C', 'ES', 'O'];
+
+            return (
+                <div className="max-w-3xl mx-auto px-4 py-8">
+                    {/* タイプ表示 */}
+                    <div className="bg-white rounded-xl shadow-md p-8 mb-6 text-center">
+                        <h2 className="text-sm text-gray-500 mb-2">あなたのタイプ</h2>
+                        <h1 className="text-3xl font-bold text-primary mb-2">{user.type}</h1>
+                        <p className="text-gray-600">{user.typeDesc}</p>
+                    </div>
+
+                    {/* 自己評価結果 */}
+                    <div className="bg-white rounded-xl shadow-md p-8 mb-6">
+                        <h3 className="text-xl font-bold mb-6">自己評価結果</h3>
+                        {traits.map(trait => (
+                            <BipolarAxis
+                                key={trait}
+                                trait={trait}
+                                score={user.selfAssessment[trait]}
+                            />
+                        ))}
+                    </div>
+
+                    {/* 他者評価状況 */}
+                    <div className="bg-white rounded-xl shadow-md p-8 mb-6">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-xl font-bold">他者評価</h3>
+                            <button
+                                onClick={handleRefresh}
+                                className="text-sm text-primary hover:underline"
+                            >
+                                更新
+                            </button>
+                        </div>
+
+                        <div className="bg-gray-50 p-4 rounded-lg mb-4">
+                            <p className="text-gray-600">
+                                回答済み: <span className="font-bold text-primary">{user.peerAssessments.length}</span> 名
+                            </p>
+                        </div>
+
+                        {peerAverage ? (
+                            <div>
+                                <h4 className="font-medium text-gray-700 mb-4">他者評価の平均</h4>
+                                {traits.map(trait => (
+                                    <BipolarAxis
+                                        key={trait}
+                                        trait={trait}
+                                        score={peerAverage[trait]}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-gray-500 text-center py-4">
+                                まだ他者からの評価がありません。<br />
+                                友人にリンクを共有して評価を集めましょう。
+                            </p>
+                        )}
+
+                        <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                            <p className="text-sm text-gray-600 mb-2">共有リンク</p>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    value={`${window.location.origin}${window.location.pathname}?peer=${userId}`}
+                                    readOnly
+                                    className="flex-1 p-2 border rounded text-sm bg-white"
+                                />
+                                <button
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?peer=${userId}`);
+                                        alert('リンクをコピーしました！');
+                                    }}
+                                    className="px-4 py-2 bg-primary text-white rounded hover:bg-blue-600 transition"
+                                >
+                                    コピー
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ギャップ分析 */}
+                    {peerAverage && (
+                        <div className="bg-white rounded-xl shadow-md p-8 mb-6">
+                            <h3 className="text-xl font-bold mb-6">ギャップ分析</h3>
+                            <p className="text-gray-600 mb-6">
+                                自己評価と他者評価の差を分析し、自己理解を深めましょう。
+                            </p>
+                            {traits.map(trait => (
+                                <GapAnalysisCard
+                                    key={trait}
+                                    trait={trait}
+                                    selfScore={user.selfAssessment[trait]}
+                                    peerScore={peerAverage[trait]}
+                                />
+                            ))}
+                        </div>
+                    )}
+
+                    {/* アクションボタン */}
+                    <div className="flex gap-4 justify-center">
+                        <button
+                            onClick={() => setCurrentPage({ name: 'home' })}
+                            className="px-6 py-3 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 transition"
+                        >
+                            ホームに戻る
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ========================================
+        // メインアプリ
+        // ========================================
+
+        const App = () => {
+            const [currentPage, setCurrentPage] = useState({ name: 'home' });
+
+            // URLパラメータの処理
+            useEffect(() => {
+                const params = new URLSearchParams(window.location.search);
+                const peerId = params.get('peer');
+                const resultId = params.get('result');
+
+                if (peerId) {
+                    const user = storage.getUser(peerId);
+                    if (user) {
+                        setCurrentPage({ name: 'peerAssessment', params: { userId: peerId } });
+                    }
+                } else if (resultId) {
+                    const user = storage.getUser(resultId);
+                    if (user) {
+                        setCurrentPage({ name: 'results', params: { userId: resultId } });
+                    }
+                }
+            }, []);
+
+            const renderPage = () => {
+                switch (currentPage.name) {
+                    case 'home':
+                        return <HomePage setCurrentPage={setCurrentPage} />;
+                    case 'selfAssessment':
+                        return <SelfAssessmentPage setCurrentPage={setCurrentPage} />;
+                    case 'peerInput':
+                        return <PeerInputPage setCurrentPage={setCurrentPage} />;
+                    case 'peerAssessment':
+                        return <PeerAssessmentPage userId={currentPage.params?.userId} setCurrentPage={setCurrentPage} />;
+                    case 'companyProfile':
+                        return <CompanyProfilePage setCurrentPage={setCurrentPage} />;
+                    case 'results':
+                        return <ResultsPage userId={currentPage.params?.userId} setCurrentPage={setCurrentPage} />;
+                    default:
+                        return <HomePage setCurrentPage={setCurrentPage} />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen">
+                    <NavBar currentPage={currentPage} setCurrentPage={setCurrentPage} />
+                    <main className="pb-8">
+                        {renderPage()}
+                    </main>
+                    <footer className="text-center py-4 text-gray-400 text-sm border-t">
+                        転職マッチ診断 - 3者評価システム（モック）
+                    </footer>
+                </div>
+            );
+        };
+
+        // レンダリング
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
